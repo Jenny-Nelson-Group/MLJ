@@ -1,34 +1,38 @@
-import MLJ as mlj
+"""
+Stokes shift: absorption and emission of one state for different inner and
+outer reorganisation energies. Absorption in blue, PL in red; darker = larger lambda.
+"""
+
+import matplotlib.pyplot as plt
 import numpy as np
-from MLJ.physics.state import gaussian_distribution
 
-mlj.config.temperatures_K = np.linspace(100, 300, 1)
+import MLJ as mlj
 
-for lambda_outer in [0.05, 0.075, 0.1, 0.2]:
-    ground_state = mlj.State()
-    state = mlj.State(
-        name="name of your state",  # this is not obligatory (it's only for yourself)
-        energy=1.4,  # energy of your state (with respect to 0 ground)
-        number_of_vibronic_modes=5,  # number of vibronic modes considered
-        vib_spacing=0.15,  # spacing between vibronic states
-        disorder_sigma=0.002,  # set to 0 for no disorder
-        disorder_number_of_states=21,  # set to 1 for no disorder
-        disorder_distribution=gaussian_distribution,  # irrelevant if no disorder
-    )
+mlj.config.temperatures_K = np.array([300.0])
+mlj.config.photon_energies = np.linspace(0.9, 2.1, 400)
 
-    # define each relevant transitions between states
-    transition = mlj.Transition(
-        state_low_energy=ground_state,  # lower energy state
-        state_high_energy=state,  # higher energy state
-        lambda_inner=0.1,  # inner reorganisation energy
-        lambda_outer=lambda_outer,  # outer reorganisation energy
-        oscillator_strength=2.56,  # oscillator strength
-        static_dipole_moment=3 * 3.33e-30 / 1.6e-19,  # static dipole moment
-    )
+lambdas = [0.02, 0.05, 0.1, 0.2]  # eV
+blues = plt.cm.Blues(np.linspace(0.4, 1.0, len(lambdas)))
+reds = plt.cm.Reds(np.linspace(0.4, 1.0, len(lambdas)))
 
-    system = mlj.StateSystem(transition)
+fig, (ax_outer, ax_inner) = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
 
-    mlj.plot_PL(system, label="PL", normalise="each")
-    mlj.plot_Absorbance(system, label="PL", normalise="each")
+for lam, blue, red in zip(lambdas, blues, reds):
+    for ax, kwargs in [
+        (ax_outer, {"lambda_inner": 0.02, "lambda_outer": lam}),
+        (ax_inner, {"lambda_inner": lam, "lambda_outer": 0.02}),
+    ]:
+        system = mlj.StateSystem(mlj.Transition(mlj.State(energy=1.4), **kwargs))
+        mlj.plot_Absorbance(system, ax=ax, normalise="each", color=blue, label=f"Abs, {lam} eV")
+        mlj.plot_PL(system, ax=ax, normalise="each", color=red, ls="--", label=f"PL, {lam} eV")
 
+ax_outer.set_title(r"Varying $\lambda_{outer}$ ($\lambda_{inner}$ = 0.02 eV)")
+ax_inner.set_title(r"Varying $\lambda_{inner}$ ($\lambda_{outer}$ = 0.02 eV)")
+
+for ax in (ax_outer, ax_inner):
+    ax.axvline(1.4, color="grey", ls=":", lw=1)  # electronic energy of the state
+    ax.set_ylabel("Normalised intensity")
+    ax.legend(fontsize=8, ncol=2)
+
+fig.tight_layout()
 mlj.show()
