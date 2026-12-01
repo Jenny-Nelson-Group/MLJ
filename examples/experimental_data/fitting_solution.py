@@ -6,15 +6,9 @@ Free parameters (shared by all temperatures), see PARAMS:
     lambda_inner    inner (high-frequency) reorganisation energy (eV)
     lambda_outer    outer (low-frequency) reorganisation energy (eV)
     disorder_sigma  static energetic disorder, std of the site energies (eV)
-    hw_out          energy of the outer modes (eV). MLJ treats them classically (width ~ sqrt(T));
-                    here T is replaced by the quantum effective temperature
-                        T_eff = hw_out / (2 kB) * coth(hw_out / (2 kB T)),
-                    so the width levels off at the zero-point value at low T.
-                    NOTE: T_eff is passed to MLJ as "the" temperature, so it is also used for the
-                    Boltzmann population of the disorder distribution (an approximation).
-Anything in FIXED is held constant. To switch an option off, move it to FIXED:
+The measured temperatures are passed to MLJ unchanged.
+Anything in FIXED is held constant. To switch disorder off, move it to FIXED:
     disorder_sigma=0.0  -> no disorder
-    hw_out=None         -> classical outer modes (plain T)
 Each temperature gets its own amplitude (solved analytically), because the measured
 intensities are in arbitrary units.
 
@@ -39,8 +33,7 @@ PARAMS = {
     "E_S1": (1.45, 1.20, 1.90, "eV"),
     "lambda_inner": (0.06, 0.005, 0.50, "eV"),
     "lambda_outer": (0.10, 0.005, 0.50, "eV"),
-    "disorder_sigma": (0.05, 0.001, 0.20, "eV"),
-    "hw_out": (0.03, 0.002, 0.15, "eV"),
+    "disorder_sigma": (0.03, 0.001, 0.20, "eV"),
 }
 FIXED = dict(
     oscillator_strength=2.5,
@@ -55,14 +48,13 @@ GRID_PARAMS = ("E_S1", "lambda_inner", "lambda_outer")  # scanned for the start 
 GRID_POINTS = 7  # per scanned parameter
 EXTRA_STARTS = {"disorder_sigma": (0.01, 0.03, 0.06)}  # extra starts (local minima in sigma)
 
-KB_EV = 8.617333262e-5
 STATE_KEYS = {
     "disorder_sigma",
     "vib_spacing",
     "disorder_number_of_states",
     "disorder_integration_cut_off",
     "disorder_max_cut_off",
-}  # go to mlj.State
+}  # these go to mlj.State, everything else to mlj.Transition
 
 
 # ── data ───────────────────────────────────────────────────────────────
@@ -75,24 +67,17 @@ def load_data(path=DATA_FILE, window=E_WINDOW):
 
 
 # ── model ──────────────────────────────────────────────────────────────
-def t_eff(T, hw_out):
-    """Quantum effective temperature of an oscillator of energy hw_out (eV); T if hw_out is None."""
-    T = np.asarray(T, float)
-    if hw_out is None or hw_out <= 0:
-        return T
-    return hw_out / (2 * KB_EV) / np.tanh(hw_out / (2 * KB_EV * T))
-
-
 def model_pl(params, energies, temperatures):
     """MLJ photoluminescence, shape (n_E, n_T), unscaled. params: dict of the PARAMS names."""
     p = {**FIXED, **params}
-    hw_out = p.pop("hw_out", None)
     state_kw = {k: p.pop(k) for k in list(p) if k in STATE_KEYS}
     gs = mlj.State(name="S0", energy=0.0)
     s1 = mlj.State(name="S1", energy=p.pop("E_S1"), **state_kw)
     trans = mlj.Transition(s1, gs, **p)
     system = mlj.StateSystem(
-        trans, photon_energies=np.asarray(energies, float), temperatures=t_eff(temperatures, hw_out)
+        trans,
+        photon_energies=np.asarray(energies, float),
+        temperatures=np.asarray(temperatures, float),
     )
     return np.asarray(system.emission_photoluminescence, float)
 
@@ -205,20 +190,8 @@ def summary_rows(out):
     for n, v, e, b in zip(out["names"], out["x"], out["err"], out["at_bound"]):
         rows.append((n, f"{v:.4f}", f"{e:.4f}", PARAMS[n][3], "free, AT BOUND" if b else "free"))
     for n, v in FIXED.items():
-        rows.append(
-            (n, "classical (T)" if (n == "hw_out" and v is None) else f"{v}", "-", "", "fixed")
-        )
+        rows.append((n, f"{v}", "-", "", "fixed"))
     p = {**FIXED, **dict(zip(out["names"], out["x"]))}
-    if p.get("hw_out"):
-        rows.append(
-            (
-                "T_eff at lowest T",
-                f"{t_eff(out['T'].min(), p['hw_out']):.0f}",
-                "-",
-                "K",
-                f"derived (T = {out['T'].min():g} K)",
-            )
-        )
     if "E_S1" in p and "lambda_outer" in p:
         rows.append(
             ("E_S1 - lambda_outer", f"{p['E_S1'] - p['lambda_outer']:.4f}", "-", "eV", "derived")
@@ -256,7 +229,7 @@ def print_summary(out, csv_path="pl_fit_summary.csv"):
     print(f"  overall    {out['rms']:.3f}")
 
     if any(out["at_bound"]):
-        print("\nWARNING: a parameter sits at its bound -> widen BOUNDS or fix it.")
+        print("\nWARNING: a parameter sits at its bound -> widen the bounds in PARAMS or fix it.")
     if np.nanmax(np.abs(out["corr"] - np.eye(len(names)))) > 0.9:
         print("WARNING: |correlation| > 0.9 -> these parameters are not independently determined.")
 
@@ -271,7 +244,7 @@ def print_summary(out, csv_path="pl_fit_summary.csv"):
 
 
 def plot_fit(out, path="pl_fit.png"):
-    E, T, intensity, M = out["E"], out["T"], out["I"], out[" model"]
+    E, T, intensity, M = out["E"], out["T"], out["I"], out["model"]
     p = _as_dict(out["x"])
     cmap = plt.get_cmap("coolwarm")
     fig, ax = plt.subplots(figsize=(5, 4))
