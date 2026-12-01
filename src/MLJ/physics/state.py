@@ -8,16 +8,16 @@
 # Date: November 2025
 #####################################################################################
 
-from MLJ.physics.basics import gaussian, gaussian_norm
-from typing import Callable
+
 from functools import cached_property
 import numpy as np
 from MLJ.helpers.caching import ReactiveModule
-
-# A disorder distribution is called as f(state=..., x=...): it gets the State
-# (for state.energy, state.disorder_sigma, ...) and the energy grid x in eV,
-# and returns one weight per point of x.
-DistributionFunction = Callable[["State", np.ndarray], np.ndarray]
+from MLJ.physics.distributions import (  # noqa: F401  (re-exported for backward compatibility)
+    DistributionFunction,
+    gaussian_distribution,
+    gaussian_distribution_nonnorm,
+    single_value,
+)
 
 
 class State(ReactiveModule):
@@ -119,24 +119,3 @@ class State(ReactiveModule):
 
     def __repr__(self) -> str:
         return f"State(Name='{self.name}', Energy={self.energy:.4f} eV)"
-
-
-def single_value(state: State, x: np.ndarray) -> np.ndarray:
-    """No disorder: weight 1 for every point (used when disorder_sigma is 0)."""
-    return np.ones_like(x, dtype=float)
-
-
-def gaussian_distribution(state: State, x: np.ndarray) -> np.ndarray:
-    """
-    Default energetic disorder distribution: Gaussian around `state.energy`
-    with width `state.disorder_sigma`.
-    """
-    return gaussian_norm(x, state.energy, state.disorder_sigma)
-
-
-def gaussian_distribution_nonnorm(state: State, x: np.ndarray) -> np.ndarray:
-    """
-    Non-normalised Gaussian around `state.energy` with width `state.disorder_sigma`
-    (peak height 1 instead of area 1).
-    """
-    return gaussian(x, state.energy, state.disorder_sigma)
