@@ -67,7 +67,6 @@ ax1.set_title(f"State-resolved PL at {TEMPERATURE:g} K")
 ax1.legend()
 fig1.tight_layout()
 
-plt.show()
 
 # --------------------------------------------------------------------------- #
 # Figure 2: PL against temperature
@@ -78,3 +77,5 @@ fig2, ax2 = plt.subplots(figsize=(6, 4.2))
 mlj.plot_PL(sys_temp, ax=ax2, normalise="each")
 ax2.set_title("PL against temperature")
 fig2.tight_layout()
+
+plt.show()
