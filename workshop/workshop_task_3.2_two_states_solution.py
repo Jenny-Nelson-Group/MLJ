@@ -51,19 +51,23 @@ system = build_system(np.array([TEMPERATURE]))
 energies = system.photon_energies
 pl_total = system.emission_photoluminescence[:, 0]
 
+# system.rates[i] belongs to system.sorted_states[i]
+state_0, state_1 = system.sorted_states
+pl_state_0 = system.populations_light[0][0] * system.rates[0].rate_radiative_spectral[:, 0]
+pl_state_1 = system.populations_light[1][0] * system.rates[1].rate_radiative_spectral[:, 0]
+
 fig1, ax1 = plt.subplots(figsize=(6, 4.2))
 ax1.plot(energies, pl_total / pl_total.max(), color="k", lw=2, label="total")
-
-# system.rates[i] belongs to system.sorted_states[i]
-for i, (state, rates) in enumerate(zip(system.sorted_states, system.rates)):
-    pl_state = system.populations_light[i][0] * rates.rate_radiative_spectral[:, 0]
-    ax1.plot(energies, pl_state / pl_total.max(), ls="--", label=state.name)
+ax1.plot(energies, pl_state_0 / pl_total.max(), ls="--", label=state_0.name)
+ax1.plot(energies, pl_state_1 / pl_total.max(), ls="--", label=state_1.name)
 
 ax1.set_xlabel("Photon energy (eV)")
 ax1.set_ylabel("PL (normalised to total maximum)")
 ax1.set_title(f"State-resolved PL at {TEMPERATURE:g} K")
 ax1.legend()
 fig1.tight_layout()
+
+plt.show()
 
 # --------------------------------------------------------------------------- #
 # Figure 2: PL against temperature
@@ -74,5 +78,3 @@ fig2, ax2 = plt.subplots(figsize=(6, 4.2))
 mlj.plot_PL(sys_temp, ax=ax2, normalise="each")
 ax2.set_title("PL against temperature")
 fig2.tight_layout()
-
-plt.show()
